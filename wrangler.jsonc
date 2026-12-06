@@ -7,6 +7,11 @@
 {
   "name": "pagebreeze",
   "compatibility_date": "2026-12-01",
+  // Custom domains: wrangler creates the DNS records and certificates on deploy
+  "routes": [
+    { "pattern": "pagebreeze.net", "custom_domain": true },
+    { "pattern": "www.pagebreeze.net", "custom_domain": true }
+  ],
   "assets": {
     "directory": "./out",
     // /merge-pdf serves out/merge-pdf.html; /merge-pdf/ and /merge-pdf.html redirect to /merge-pdf
