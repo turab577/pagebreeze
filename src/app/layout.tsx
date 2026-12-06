@@ -20,6 +20,9 @@ export const metadata: Metadata = {
   },
   description: SITE.description,
   applicationName: SITE.name,
+  authors: [{ name: SITE.author, url: `${SITE.url}/about` }],
+  creator: SITE.author,
+  publisher: SITE.author,
   keywords: [
     "free pdf tools",
     "pdf tools without login",

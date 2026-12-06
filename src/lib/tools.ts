@@ -11,6 +11,8 @@ export type CategoryId =
 
 export const SITE = {
   name: "PageBreeze",
+  /** Person who builds and runs the site. Shown in the footer and on About. */
+  author: "Abu Turab",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://pagebreeze.example.com",
   tagline: "Private, free PDF tools that run entirely in your browser.",
   description:
@@ -144,7 +146,7 @@ export const TOOLS: Tool[] = [
     description:
       "Compress PDF online for free. Reduce PDF file size without signup or login. Choose your compression level. No watermark.",
     about:
-      "Shrink large PDFs so they are easier to email and upload. Lossless mode keeps text selectable; strong modes re-encode pages as optimized images for much smaller files, ideal for scans.",
+      "Shrink large PDFs so they are easier to email and upload. Photos and scans inside the PDF are re-encoded smaller while text, links, bookmarks and form fields stay exactly as they were. An image-only mode gives the smallest files when selectable text doesn't matter.",
     keywords: ["compress pdf", "reduce pdf size", "pdf compressor", "shrink pdf", "compress pdf to 100kb"],
     popular: true,
   },
@@ -458,15 +460,15 @@ export const TOOLS: Tool[] = [
   {
     slug: "edit-pdf",
     name: "Edit PDF",
-    action: "add text, images and shapes to a PDF",
+    action: "edit the text in a PDF",
     category: "edit",
     icon: "PenLine",
-    short: "Add text, images, signatures and white-out boxes.",
+    short: "Change the existing text in a PDF, add text, images and signatures, or hide content.",
     description:
-      "Edit PDF online for free. Add text, images, signatures and shapes to your PDF. No login, no signup, no watermark.",
+      "Edit PDF text online for free. Click any line to change or delete the existing text, add new text, images and signatures. No login, no signup, no watermark.",
     about:
-      "Click to add text anywhere on a page, insert images, place your signature or cover content with a white-out box. Drag items to position them exactly.",
-    keywords: ["edit pdf", "pdf editor free", "add text to pdf", "write on pdf", "edit pdf without login"],
+      "Click any paragraph in your PDF to change it: fix a typo, update a price or a date, rewrite a sentence or delete it. Longer text wraps onto the next line at the paragraph's width, like in a word processor. The original text is removed from the file, not just covered, and your new text is written in its place in the document's own font, size and colour. If the PDF only carries some letters of that font, you can add the full font from your computer. You can also add new text, images and your signature, or hide private details with a box that permanently removes what's underneath. Works with PDFs that contain real text; scanned pages need OCR first.",
+    keywords: ["edit pdf", "edit pdf text", "pdf editor free", "change text in pdf", "add text to pdf", "edit pdf without login"],
     popular: true,
   },
   {

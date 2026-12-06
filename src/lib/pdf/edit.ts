@@ -1,18 +1,24 @@
-import type { PDFPage } from "@cantoo/pdf-lib";
+import type { PDFPage, PDFRef } from "@cantoo/pdf-lib";
 import {
   baseName,
+  canvasToBlob,
   hexToRgb01,
   loadPdf,
+  needsUnicodeFont,
   openPdfjs,
   parsePageSet,
   pdfBlob,
   pdfLib,
   readBytes,
   renderPageToCanvas,
+  renderTextImage,
   UserError,
   winAnsiSafe,
   type ToolResult,
 } from "./core";
+import { carryStructure, cleanUpCopy, dropUnreachable, forgetReplacedPages } from "./carry";
+import type { TextEdit, TextEditResult } from "./textedit";
+import type { FontFace } from "./fontembed";
 
 type Progress = (done: number, total: number) => void;
 
@@ -56,20 +62,28 @@ export async function addPageNumbers(
   const c = hexToRgb01(opts.color || "#000000");
   const start = Number.isFinite(Number(opts.start)) ? Number(opts.start) : 1;
   const numbered = opts.skipFirst ? pages.length - 1 : pages.length;
-  pages.forEach((page, i) => {
-    if (opts.skipFirst && i === 0) return;
+  for (const [i, page] of pages.entries()) {
+    if (opts.skipFirst && i === 0) continue;
     const n = start + i - (opts.skipFirst ? 1 : 0);
     const total = start + numbered - 1;
     const text = opts.format.replace("{n}", String(n)).replace("{total}", String(total));
     const { W, H, r, map } = displaySpace(page);
-    const tw = font.widthOfTextAtSize(text, size);
+    // Labels in other scripts ("صفحہ 1") are drawn with the browser's fonts.
+    const asImage = needsUnicodeFont(text) ? await renderTextImage(text, { size, color: opts.color || "#000000" }) : null;
+    const tw = asImage ? asImage.width : font.widthOfTextAtSize(text, size);
     const margin = 28;
     const [v, h] = opts.position.split("-");
     const dx = h === "left" ? margin : h === "right" ? W - margin - tw : (W - tw) / 2;
     const dy = v === "top" ? margin + size : H - margin;
-    const p = map(dx, dy);
-    page.drawText(text, { x: p.x, y: p.y, size, font, color: rgb(c.r, c.g, c.b), rotate: degrees(r) });
-  });
+    if (asImage) {
+      const p = map(dx, dy + asImage.baseline);
+      const img = await doc.embedPng(asImage.png);
+      page.drawImage(img, { x: p.x, y: p.y, width: asImage.width, height: asImage.height, rotate: degrees(r) });
+    } else {
+      const p = map(dx, dy);
+      page.drawText(text, { x: p.x, y: p.y, size, font, color: rgb(c.r, c.g, c.b), rotate: degrees(r) });
+    }
+  }
   return { files: [{ name: `${baseName(file)}-numbered.pdf`, blob: pdfBlob(await doc.save()) }] };
 }
 
@@ -104,15 +118,22 @@ export async function addWatermark(file: File, opts: WatermarkOpts): Promise<Too
   const behind = opts.layer === "behind";
 
   // Prepare the mark once; its size on each page is computed per page.
-  const font = isImage ? null : await doc.embedFont(StandardFonts.HelveticaBold);
-  const text = isImage ? "" : winAnsiSafe(opts.text);
   const fontSize = Number(opts.size) || 48;
+  // Text in other scripts (Arabic, Urdu, Hindi, Chinese, Cyrillic...) is drawn
+  // with the browser's fonts and placed as a transparent image.
+  const textImage = !isImage && needsUnicodeFont(opts.text)
+    ? await renderTextImage(opts.text.trim(), { size: fontSize, bold: true, color: opts.color || "#64748b" })
+    : null;
+  const font = isImage || textImage ? null : await doc.embedFont(StandardFonts.HelveticaBold);
+  const text = isImage || textImage ? "" : winAnsiSafe(opts.text);
   const c = hexToRgb01(opts.color || "#64748b");
   const img = isImage
     ? opts.image.startsWith("data:image/jpeg")
       ? await doc.embedJpg(dataUrlBytes(opts.image))
       : await doc.embedPng(dataUrlBytes(opts.image))
-    : null;
+    : textImage
+      ? await doc.embedPng(textImage.png)
+      : null;
 
   doc.getPages().forEach((page, i) => {
     if (!set.has(i)) return;
@@ -120,7 +141,10 @@ export async function addWatermark(file: File, opts: WatermarkOpts): Promise<Too
 
     let w: number;
     let h: number;
-    if (img) {
+    if (textImage) {
+      w = textImage.width;
+      h = textImage.height;
+    } else if (img) {
       w = (Math.min(100, Math.max(5, Number(opts.scale) || 40)) / 100) * W;
       h = w * (img.height / img.width);
     } else {
@@ -217,9 +241,13 @@ export async function protectPdf(
   if (!opts.password) throw new UserError("Enter a password.");
   if (opts.password !== opts.confirm) throw new UserError("The passwords don't match.");
   const doc = await loadPdf(file);
+  // The owner password is what lifts the print/copy/edit restrictions. If it
+  // equalled the open password, anyone who can open the file could remove them,
+  // so use a random one that nobody knows.
+  const ownerPassword = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
   doc.encrypt({
     userPassword: opts.password,
-    ownerPassword: opts.password,
+    ownerPassword,
     permissions: {
       printing: opts.allowPrint ? "highResolution" : false,
       copying: !!opts.allowCopy,
@@ -255,10 +283,11 @@ export async function unlockPdf(file: File, opts: { password: string }): Promise
     throw new UserError("Could not open this PDF. It may be damaged. Try Repair PDF first.");
   }
   const out = await PDFDocument.create();
-  const pages = await out.copyPages(src, src.getPageIndices());
+  const indexes = src.getPageIndices();
+  const pages = await out.copyPages(src, indexes);
   pages.forEach((p) => out.addPage(p));
-  const title = src.getTitle();
-  if (title) out.setTitle(title);
+  await carryStructure(src, out, indexes, pages, { info: true });
+  cleanUpCopy(await pdfLib(), out);
   return { files: [{ name: `${baseName(file)}-unlocked.pdf`, blob: pdfBlob(await out.save()) }] };
 }
 
@@ -289,10 +318,69 @@ function dataUrlBytes(url: string) {
   return out;
 }
 
-export async function applyEdits(file: File, items: EditItem[], suffix = "edited"): Promise<ToolResult> {
-  if (!items.length) throw new UserError("Add at least one item to the page first.");
-  const { StandardFonts, rgb, degrees } = await pdfLib();
+/**
+ * Real redaction: each page that has a box is re-rendered as an image with the
+ * boxes painted in, then put back in place of the original page. The text,
+ * images and links that were under the boxes no longer exist in the file.
+ * Returns the indexes of the pages that were replaced.
+ */
+async function redactPages(file: File, doc: Awaited<ReturnType<typeof loadPdf>>, items: EditItem[]): Promise<Set<number>> {
+  const byPage = new Map<number, EditItem[]>();
+  for (const it of items) if (it.type === "rect") byPage.set(it.page, [...(byPage.get(it.page) ?? []), it]);
+  if (!byPage.size) return new Set();
+  const L = await pdfLib();
+  const pdf = await openPdfjs(file);
+  const replaced: { old: PDFRef; oldAnnots: PDFRef[]; now: PDFRef }[] = [];
+  try {
+    for (const [index, boxes] of byPage) {
+      if (index >= doc.getPageCount()) continue;
+      const oldPage = doc.getPage(index);
+      const annots = oldPage.node.lookup(L.PDFName.of("Annots"));
+      const oldAnnots = annots instanceof L.PDFArray ? annots.asArray().filter((a): a is PDFRef => a instanceof L.PDFRef) : [];
+      const { W, H } = displaySpace(oldPage);
+      // Scale for about 200 dpi, capped so huge pages stay within canvas limits.
+      const scale = Math.min(200 / 72, 4000 / Math.max(W, H));
+      // Form fields and comments are painted into the image too.
+      const canvas = await renderPageToCanvas(pdf, index + 1, scale, { annotations: true });
+      const ctx = canvas.getContext("2d")!;
+      for (const b of boxes) {
+        ctx.fillStyle = b.color || "#000000";
+        ctx.fillRect(b.x * canvas.width, b.y * canvas.height, b.w * canvas.width, b.h * canvas.height);
+      }
+      const jpg = await doc.embedJpg(await readBytes(await canvasToBlob(canvas, "image/jpeg", 0.92)));
+      canvas.width = canvas.height = 0;
+      doc.removePage(index);
+      const page = doc.insertPage(index, [W, H]);
+      page.drawImage(jpg, { x: 0, y: 0, width: W, height: H });
+      replaced.push({ old: oldPage.ref, oldAnnots, now: page.ref });
+    }
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+  // The original pages (and their text) must not survive anywhere in the file.
+  forgetReplacedPages(L, doc, replaced);
+  return new Set(byPage.keys());
+}
+
+export async function applyEdits(
+  file: File,
+  items: EditItem[],
+  suffix = "edited",
+  opts: { redact?: boolean; textEdits?: TextEdit[]; faces?: Map<string, FontFace> } = {},
+): Promise<ToolResult> {
+  const textEdits = opts.textEdits ?? [];
+  if (!items.length && !textEdits.length) throw new UserError("Change some text or add an item to the page first.");
+  const L = await pdfLib();
+  const { StandardFonts, rgb, degrees } = L;
   const doc = await loadPdf(file);
+  const redacted = opts.redact ? await redactPages(file, doc, items) : new Set<number>();
+  let textResult: TextEditResult | null = null;
+  if (textEdits.length) {
+    const { applyTextEdits } = await import("./textedit");
+    textResult = await applyTextEdits(doc, textEdits, opts.faces);
+    // The replaced content streams still hold the old text; remove them from the file.
+    dropUnreachable(L, doc);
+  }
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const pages = doc.getPages();
@@ -306,6 +394,7 @@ export async function applyEdits(file: File, items: EditItem[], suffix = "edited
     const dw = it.w * W;
     const dh = it.h * H;
     if (it.type === "rect") {
+      if (redacted.has(it.page)) continue; // already painted into the page image
       const c = hexToRgb01(it.color || "#ffffff");
       const p = map(dx, dy + dh);
       page.drawRectangle({ x: p.x, y: p.y, width: dw, height: dh, color: rgb(c.r, c.g, c.b), rotate: degrees(r) });
@@ -323,15 +412,50 @@ export async function applyEdits(file: File, items: EditItem[], suffix = "edited
       const font = it.bold ? bold : regular;
       const size = it.size ?? 14;
       const c = hexToRgb01(it.color || "#000000");
-      winAnsiSafe(it.text)
-        .split("\n")
-        .forEach((line, li) => {
-          const p = map(dx, dy + li * size * 1.2 + size * 0.95);
-          page.drawText(line, { x: p.x, y: p.y, size, font, color: rgb(c.r, c.g, c.b), rotate: degrees(r) });
-        });
+      const lines = it.text.split("\n");
+      for (const [li, line] of lines.entries()) {
+        const baseline = dy + li * size * 1.2 + size * 0.95;
+        if (needsUnicodeFont(line)) {
+          // Other scripts are drawn with the browser's fonts as a transparent image.
+          const ti = await renderTextImage(line, { size, bold: it.bold, color: it.color || "#000000" });
+          const img = await doc.embedPng(ti.png);
+          const p = map(dx, baseline + ti.baseline);
+          page.drawImage(img, { x: p.x, y: p.y, width: ti.width, height: ti.height, rotate: degrees(r) });
+        } else {
+          const p = map(dx, baseline);
+          page.drawText(winAnsiSafe(line), { x: p.x, y: p.y, size, font, color: rgb(c.r, c.g, c.b), rotate: degrees(r) });
+        }
+      }
     }
   }
-  return { files: [{ name: `${baseName(file)}-${suffix}.pdf`, blob: pdfBlob(await doc.save()) }] };
+  const notes: string[] = [];
+  if (textResult) {
+    const textFailed = textResult.failed;
+    const changed = textEdits.length - textFailed;
+    if (changed) notes.push(`Changed ${changed} paragraph${changed === 1 ? "" : "s"} of text.`);
+    const subs = textResult.substituted;
+    if (subs.length) {
+      const missing = [...new Set(subs.flatMap((x) => x.missing))];
+      notes.push(
+        `${subs.length} paragraph${subs.length === 1 ? " was" : "s were"} written in a similar standard font` +
+          (missing.length
+            ? `, because the document's font doesn't contain ${missing.slice(0, 8).map((c) => `"${c}"`).join(", ")}.`
+            : " (bold was changed)."),
+      );
+    }
+    if (textFailed) {
+      notes.push(
+        `${textFailed} paragraph${textFailed === 1 ? "" : "s"} couldn't be changed${redacted.size ? " (text on pages with a hide-content box can't be edited)" : ""}.`,
+      );
+    }
+  }
+  const boxNote = redacted.size
+    ? `Content under the boxes was permanently removed. ${redacted.size === 1 ? "That page is" : `Those ${redacted.size} pages are`} now an image, so ${redacted.size === 1 ? "its" : "their"} text can't be selected.`
+    : items.some((i) => i.type === "rect")
+      ? "The boxes only cover content. The text underneath is still in the file and can be copied."
+      : undefined;
+  if (boxNote) notes.push(boxNote);
+  return { files: [{ name: `${baseName(file)}-${suffix}.pdf`, blob: pdfBlob(await doc.save()) }], note: notes.join(" ") || undefined };
 }
 
 /* ---------------------------------- OCR ---------------------------------- */

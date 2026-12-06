@@ -2,11 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LongPage } from "@/components/LongPage";
 import { SITE } from "@/lib/tools";
+import { socialMeta } from "@/lib/seo";
+
+const title = "Privacy Policy";
+const description = `${SITE.name} privacy policy. Documents are processed in your browser and never uploaded. No accounts, no tracking cookies.`;
 
 export const metadata: Metadata = {
-  title: "Privacy Policy",
-  description: `${SITE.name} privacy policy. Documents are processed in your browser and never uploaded. No accounts, no tracking cookies.`,
+  title,
+  description,
   alternates: { canonical: "/privacy" },
+  ...socialMeta(`${title} | ${SITE.name}`, description, "/privacy"),
 };
 
 const TOC = [
@@ -61,6 +66,11 @@ export default function Page() {
         {SITE.name} does not set cookies and does not use local storage to track you. We don&apos;t run advertising
         or analytics scripts. If we ever add privacy-friendly, cookie-free statistics, this page will say so before it
         happens.
+      </p>
+      <p>
+        The only thing stored in your browser is the OCR tool&apos;s language file, saved after its first download so
+        it isn&apos;t downloaded again. It contains no information about you or your documents, and clearing this
+        site&apos;s data in your browser removes it.
       </p>
 
       <h2 id="children">Children</h2>

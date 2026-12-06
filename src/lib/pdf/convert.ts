@@ -3,6 +3,8 @@ import {
   baseName,
   canvasToBlob,
   extractLines,
+  jpegOrientation,
+  missingScriptNote,
   lineText,
   openPdfjs,
   parsePageSet,
@@ -80,14 +82,27 @@ export async function wordToPdf(file: File, opts: { size: string }): Promise<Too
     content,
     defaultStyle: { fontSize: 11, lineHeight: 1.25 },
   });
-  return { files: [{ name: `${baseName(file)}.pdf`, blob }] };
+  const plain = new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
+  return { files: [{ name: `${baseName(file)}.pdf`, blob }], note: missingScriptNote(plain) };
 }
 
 /* ------------------------------ Images → PDF ------------------------------ */
 
 async function imageToEmbeddable(file: File): Promise<{ bytes: Uint8Array; type: "png" | "jpg" }> {
   if (/^image\/jpe?g$/i.test(file.type) || /\.jpe?g$/i.test(file.name)) {
-    return { bytes: await readBytes(file), type: "jpg" };
+    const bytes = await readBytes(file);
+    if (jpegOrientation(bytes) === 1) return { bytes, type: "jpg" };
+    // Rotated photo: let the browser apply the EXIF orientation, then re-encode.
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
+    if (!bmp) return { bytes, type: "jpg" };
+    const canvas = document.createElement("canvas");
+    canvas.width = bmp.width;
+    canvas.height = bmp.height;
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0);
+    bmp.close();
+    const upright = await readBytes(await canvasToBlob(canvas, "image/jpeg", 0.92));
+    canvas.width = canvas.height = 0;
+    return { bytes: upright, type: "jpg" };
   }
   if (file.type === "image/png" || /\.png$/i.test(file.name)) {
     return { bytes: await readBytes(file), type: "png" };
@@ -177,15 +192,18 @@ export async function excelToPdf(file: File, opts: { orientation: string; gridli
     content,
     styles: { sheet: { fontSize: 13, bold: true, margin: [0, 0, 0, 8] } },
   });
-  return { files: [{ name: `${baseName(file)}.pdf`, blob }] };
+  const allText = JSON.stringify(content);
+  return { files: [{ name: `${baseName(file)}.pdf`, blob }], note: missingScriptNote(allText) };
 }
 
 /* ------------------------------- Text → PDF ------------------------------- */
 
 export async function textToPdf(files: File[], opts: { fontSize: number; size: string; mono: boolean }): Promise<ToolResult> {
   const outputs: OutputFile[] = [];
+  let note: string | undefined;
   for (const file of files) {
     const text = await file.text();
+    note ??= missingScriptNote(text);
     const blob = await makePdf({
       pageSize: opts.size === "letter" ? "LETTER" : "A4",
       pageMargins: [50, 50, 50, 50],
@@ -194,7 +212,7 @@ export async function textToPdf(files: File[], opts: { fontSize: number; size: s
     });
     outputs.push({ name: `${baseName(file)}.pdf`, blob });
   }
-  return { files: outputs };
+  return { files: outputs, note };
 }
 
 /* ------------------------------ PDF → Images ------------------------------ */
@@ -347,6 +365,22 @@ export function linesToTable(lines: TextLine[]): string[][] {
 
 /* ------------------------------ PDF → Excel ------------------------------- */
 
+/**
+ * Turn a cell's text into a number only when that loses nothing. IDs, ZIP
+ * codes and phone numbers ("00123", "02134") keep their leading zeros, long
+ * digit strings (card or account numbers) keep every digit, and odd comma
+ * patterns ("1,2") stay text.
+ */
+export function toCellValue(v: string): string | number {
+  const m = v.match(/^(-?)(\d{1,3}(?:,\d{3})+|\d+)?(\.\d+)?$/);
+  if (!m || (!m[2] && !m[3])) return v;
+  const [, , int = "", frac = ""] = m;
+  const digits = int.replace(/,/g, "");
+  if (digits.length > 1 && digits.startsWith("0")) return v;
+  if (digits.length + frac.length - (frac ? 1 : 0) > 15) return v;
+  return Number(v.replace(/,/g, ""));
+}
+
 export async function pdfToExcel(file: File, opts: { oneSheet: boolean }, onProgress?: Progress): Promise<ToolResult> {
   const XLSX = await import("xlsx");
   const doc = await openPdfjs(file);
@@ -356,8 +390,7 @@ export async function pdfToExcel(file: File, opts: { oneSheet: boolean }, onProg
   for (let n = 1; n <= doc.numPages; n++) {
     const lines = await extractLines(doc, n);
     const aoa = linesToTable(lines);
-    // Convert numeric-looking strings to numbers.
-    const typed = aoa.map((r) => r.map((v) => (/^-?[\d,]*\.?\d+$/.test(v) ? Number(v.replace(/,/g, "")) : v)));
+    const typed = aoa.map((r) => r.map(toCellValue));
     if (aoa.length) any = true;
     if (opts.oneSheet) {
       all.push(...(typed as string[][]), []);

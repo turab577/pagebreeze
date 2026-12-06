@@ -1,0 +1,18 @@
+# Cloudflare static-asset headers. Copied to out/_headers by `next build`;
+# Cloudflare reads it and does not serve it.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+
+# Next.js client-navigation payloads: plain text, not pages for search results
+/*.txt
+  X-Robots-Tag: noindex
+
+/robots.txt
+  ! X-Robots-Tag
+
+# Build output has content hashes in its file names, so it never changes
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable

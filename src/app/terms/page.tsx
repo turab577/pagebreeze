@@ -2,11 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LongPage } from "@/components/LongPage";
 import { SITE } from "@/lib/tools";
+import { socialMeta } from "@/lib/seo";
+
+const title = "Terms of Use";
+const description = `Terms of use for ${SITE.name} free online PDF tools.`;
 
 export const metadata: Metadata = {
-  title: "Terms of Use",
-  description: `Terms of use for ${SITE.name} free online PDF tools.`,
+  title,
+  description,
   alternates: { canonical: "/terms" },
+  ...socialMeta(`${title} | ${SITE.name}`, description, "/terms"),
 };
 
 export default function Page() {

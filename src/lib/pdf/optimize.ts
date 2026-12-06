@@ -1,3 +1,4 @@
+import type { PDFDict, PDFNumber as PDFNumberT, PDFRawStream as PDFRawStreamT, PDFRef as PDFRefT } from "@cantoo/pdf-lib";
 import {
   baseName,
   canvasToBlob,
@@ -10,7 +11,9 @@ import {
   readBytes,
   renderPageToCanvas,
   type ToolResult,
+  withoutJpegOrientation,
 } from "./core";
+import { carryStructure, cleanUpCopy } from "./carry";
 
 type Progress = (done: number, total: number) => void;
 
@@ -49,32 +52,157 @@ export async function rasterizePdf(
   return out.save();
 }
 
+type PdfDoc = Awaited<ReturnType<typeof loadPdf>>;
+
+/**
+ * Re-encode the photos and scans inside a PDF as smaller JPEGs, in place.
+ * Text, links, bookmarks, form fields and metadata are untouched because only
+ * image streams change. Images that wouldn't get meaningfully smaller, or
+ * whose format we can't safely round-trip (CMYK, 16-bit, masks, JPEG 2000,
+ * fax and JBIG2 scans, custom Decode arrays), are left exactly as they were.
+ */
+async function recompressImages(
+  doc: PdfDoc,
+  opts: { maxSide: number; quality: number },
+  onProgress?: Progress,
+): Promise<number> {
+  const { PDFName, PDFRawStream, PDFArray, PDFRef, PDFNumber, decodePDFRawStream } = await pdfLib();
+  const N = (n: string) => PDFName.of(n);
+  const ctx = doc.context;
+  const objects = ctx.enumerateIndirectObjects();
+
+  // Soft masks and stencil masks are images too, but must stay as they are.
+  const masks = new Set<string>();
+  for (const [, obj] of objects) {
+    if (!(obj instanceof PDFRawStream)) continue;
+    for (const key of ["SMask", "Mask"]) {
+      const v = obj.dict.get(N(key));
+      if (v instanceof PDFRef) masks.add(v.toString());
+    }
+  }
+
+  const components = (dict: PDFDict): number => {
+    const cs = dict.lookup(N("ColorSpace"));
+    if (cs === N("DeviceRGB")) return 3;
+    if (cs === N("DeviceGray")) return 1;
+    if (cs instanceof PDFArray && cs.size() === 2 && cs.lookup(0) === N("ICCBased")) {
+      const icc = cs.lookup(1);
+      const n = icc instanceof PDFRawStream ? icc.dict.lookup(N("N")) : undefined;
+      if (n instanceof PDFNumber && (n.asNumber() === 3 || n.asNumber() === 1)) return n.asNumber();
+    }
+    return 0;
+  };
+  const filterOf = (dict: PDFDict) => {
+    const f = dict.lookup(N("Filter"));
+    if (f instanceof PDFArray) return f.size() === 1 ? f.lookup(0) : undefined;
+    return f;
+  };
+
+  const jobs = objects.filter(([ref, obj]) => {
+    if (!(obj instanceof PDFRawStream) || masks.has(ref.toString())) return false;
+    const d = obj.dict;
+    if (d.lookup(N("Subtype")) !== N("Image")) return false;
+    if (d.has(N("Decode")) || d.lookup(N("ImageMask"))?.toString() === "true") return false;
+    const bpc = d.lookup(N("BitsPerComponent"));
+    if (!(bpc instanceof PDFNumber) || bpc.asNumber() !== 8 || !components(d)) return false;
+    const f = filterOf(d);
+    if (f === N("DCTDecode")) return obj.contents.length > 20_000;
+    // Lossless images (screenshots, diagrams): only large ones are worth turning into JPEG.
+    return f === N("FlateDecode") && !d.has(N("DecodeParms")) && obj.contents.length > 100_000;
+  });
+
+  let saved = 0;
+  for (let i = 0; i < jobs.length; i++) {
+    const [ref, obj] = jobs[i] as [PDFRefT, PDFRawStreamT];
+    const d = obj.dict;
+    try {
+      const w = (d.lookup(N("Width")) as PDFNumberT).asNumber();
+      const h = (d.lookup(N("Height")) as PDFNumberT).asNumber();
+      const comps = components(d);
+      const isJpeg = filterOf(d) === N("DCTDecode");
+      let source: CanvasImageSource;
+      if (isJpeg) {
+        // PDF viewers ignore EXIF rotation inside embedded JPEGs; browsers apply it.
+        // Neutralise the tag so we decode the pixels exactly as the PDF shows them.
+        source = await createImageBitmap(new Blob([withoutJpegOrientation(obj.contents) as BlobPart], { type: "image/jpeg" }));
+      } else {
+        const raw = decodePDFRawStream(obj).decode();
+        if (raw.length < w * h * comps) continue;
+        const rgba = new Uint8ClampedArray(w * h * 4);
+        for (let p = 0, s = 0; p < w * h; p++, s += comps) {
+          rgba[p * 4] = raw[s];
+          rgba[p * 4 + 1] = raw[s + (comps === 3 ? 1 : 0)];
+          rgba[p * 4 + 2] = raw[s + (comps === 3 ? 2 : 0)];
+          rgba[p * 4 + 3] = 255;
+        }
+        source = await createImageBitmap(new ImageData(rgba, w, h));
+      }
+      const scale = Math.min(1, opts.maxSide / Math.max(w, h));
+      const nw = Math.max(1, Math.round(w * scale));
+      const nh = Math.max(1, Math.round(h * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = nw;
+      canvas.height = nh;
+      const c2d = canvas.getContext("2d")!;
+      c2d.imageSmoothingQuality = "high";
+      c2d.drawImage(source, 0, 0, nw, nh);
+      if ("close" in source) source.close();
+      const jpeg = await readBytes(await canvasToBlob(canvas, "image/jpeg", opts.quality));
+      canvas.width = canvas.height = 0;
+      // Lossy re-encoding must pay for itself.
+      if (jpeg.length < obj.contents.length * (isJpeg ? 0.9 : 0.6)) {
+        const dict = d.clone(ctx);
+        dict.set(N("Width"), PDFNumber.of(nw));
+        dict.set(N("Height"), PDFNumber.of(nh));
+        dict.set(N("Filter"), N("DCTDecode"));
+        dict.delete(N("DecodeParms"));
+        // The canvas always produces an RGB JPEG.
+        if (comps === 1) dict.set(N("ColorSpace"), N("DeviceRGB"));
+        ctx.assign(ref, PDFRawStream.of(dict, jpeg));
+        saved += obj.contents.length - jpeg.length;
+      }
+    } catch {
+      // An image we can't decode is kept as it is.
+    }
+    onProgress?.(i + 1, jobs.length);
+  }
+  return saved;
+}
+
 export async function compressPdf(file: File, opts: { level: string }, onProgress?: Progress): Promise<ToolResult> {
   let bytes: Uint8Array;
-  if (opts.level === "lossless") {
+  // Recommended and Strong shrink the images and keep everything else. Image-only
+  // re-renders every page as a picture: smallest, but text is no longer selectable.
+  const images: Record<string, { maxSide: number; quality: number }> = {
+    recommended: { maxSide: 2200, quality: 0.72 },
+    strong: { maxSide: 1500, quality: 0.55 },
+  };
+  const level = opts.level === "extreme" ? "extreme" : opts.level in images || opts.level === "lossless" ? opts.level : "recommended";
+  if (level === "extreme") {
+    bytes = await rasterizePdf(file, { scale: 0.85, quality: 0.3 }, onProgress);
+  } else {
     const doc = await loadPdf(file);
+    if (level !== "lossless") await recompressImages(doc, images[level], onProgress);
     doc.setProducer("PageBreeze");
     bytes = await doc.save({ useObjectStreams: true });
-  } else {
-    const settings: Record<string, { scale: number; quality: number }> = {
-      recommended: { scale: 1.5, quality: 0.6 },
-      strong: { scale: 1.1, quality: 0.45 },
-      extreme: { scale: 0.85, quality: 0.3 },
-    };
-    bytes = await rasterizePdf(file, settings[opts.level] ?? settings.recommended, onProgress);
   }
   const before = file.size;
   const after = bytes.byteLength;
-  if (after >= before) {
+  if (after >= before * 0.99) {
     return {
       files: [{ name: `${baseName(file)}-compressed.pdf`, blob: file }],
-      note: `This PDF is already well optimized (${formatBytes(before)}). Try a stronger level for a smaller file.`,
+      note:
+        level === "extreme"
+          ? `This PDF is already well optimized (${formatBytes(before)}), so it was left unchanged.`
+          : `This PDF is already well optimized (${formatBytes(before)}), so it was left unchanged. "Image-only" can make it smaller, but the text will no longer be selectable.`,
     };
   }
   const pct = Math.round((1 - after / before) * 100);
   return {
     files: [{ name: `${baseName(file)}-compressed.pdf`, blob: pdfBlob(bytes) }],
-    note: `Reduced from ${formatBytes(before)} to ${formatBytes(after)} (${pct}% smaller).`,
+    note:
+      `Reduced from ${formatBytes(before)} to ${formatBytes(after)} (${pct}% smaller).` +
+      (level === "extreme" ? " Pages are now images, so the text can't be selected or searched." : " Text, links and bookmarks are kept."),
   };
 }
 
@@ -104,9 +232,12 @@ export async function repairPdf(file: File, _opts: unknown, onProgress?: Progres
       throwOnInvalidObject: false,
     });
     const out = await PDFDocument.create();
-    const pages = await out.copyPages(src, src.getPageIndices());
+    const indexes = src.getPageIndices();
+    const pages = await out.copyPages(src, indexes);
     pages.forEach((p) => out.addPage(p));
     if (!pages.length) throw new Error("no pages");
+    await carryStructure(src, out, indexes, pages, { info: true });
+    cleanUpCopy(await pdfLib(), out);
     return { files: [{ name, blob: pdfBlob(await out.save()) }], note: "Rebuilt the PDF structure." };
   } catch {
     // pdf.js is very tolerant of broken files: re-render what it can read.

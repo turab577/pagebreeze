@@ -51,6 +51,8 @@ export default function Home() {
             "@type": "WebApplication",
             name: SITE.name,
             url: SITE.url,
+            author: { "@type": "Person", name: SITE.author },
+            creator: { "@type": "Person", name: SITE.author },
             applicationCategory: "UtilitiesApplication",
             operatingSystem: "Any",
             offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },

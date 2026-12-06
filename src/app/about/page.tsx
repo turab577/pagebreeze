@@ -2,11 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LongPage } from "@/components/LongPage";
 import { SITE, TOOLS } from "@/lib/tools";
+import { socialMeta } from "@/lib/seo";
+
+const title = "About";
+const description = `${SITE.name} is a set of free PDF tools that run in your browser. No account, no uploads, no watermarks.`;
 
 export const metadata: Metadata = {
-  title: "About",
-  description: `${SITE.name} is a set of free PDF tools that run in your browser. No account, no uploads, no watermarks.`,
+  title,
+  description,
   alternates: { canonical: "/about" },
+  ...socialMeta(`${title} | ${SITE.name}`, description, "/about"),
 };
 
 export default function Page() {
@@ -15,6 +20,9 @@ export default function Page() {
       title={`About ${SITE.name}`}
       intro="A small set of PDF tools built on one idea: you shouldn't have to hand your documents to a stranger's server to merge two files."
     >
+      <p>
+        {SITE.name} is built and run by <strong>{SITE.author}</strong>.
+      </p>
       <h2>Why it exists</h2>
       <p>
         Everyday PDF jobs like combining scans, shrinking a file to fit an email limit or signing a form usually mean
@@ -51,7 +59,7 @@ export default function Page() {
       <ul>
         <li>Word to PDF supports <code>.docx</code> files. Complex layouts are simplified.</li>
         <li>PDF to Word and PDF to Excel recover text and table structure, not exact visual layout. Scanned PDFs need the <Link href="/ocr-pdf">OCR tool</Link> first.</li>
-        <li>The stronger compression levels turn pages into images, so text is no longer selectable. The lossless level keeps text intact.</li>
+        <li>Compression shrinks the images inside a PDF and keeps its text. Only the Image-only level turns pages into pictures, so their text can no longer be selected.</li>
         <li>Very large files are limited by your device&apos;s memory and can be slow on older phones.</li>
       </ul>
       {SITE.contactEmail && (

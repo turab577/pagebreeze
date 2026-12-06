@@ -73,7 +73,12 @@ export async function openPdfjs(file: Blob, password?: string): Promise<PDFDocum
   }
 }
 
-export async function renderPageToCanvas(doc: PDFDocumentProxy, pageNumber: number, scale: number) {
+export async function renderPageToCanvas(
+  doc: PDFDocumentProxy,
+  pageNumber: number,
+  scale: number,
+  opts: { annotations?: boolean } = {},
+) {
   const page = await doc.getPage(pageNumber);
   const viewport = page.getViewport({ scale });
   const canvas = document.createElement("canvas");
@@ -82,9 +87,64 @@ export async function renderPageToCanvas(doc: PDFDocumentProxy, pageNumber: numb
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+  // annotationMode 1 (ENABLE) paints form fields and comments into the image;
+  // the default leaves form fields out because viewers draw them separately.
+  await page.render({ canvas, canvasContext: ctx, viewport, ...(opts.annotations ? { annotationMode: 1 } : {}) }).promise;
   page.cleanup();
   return canvas;
+}
+
+/**
+ * Finds the EXIF orientation tag (1-8) in a JPEG. Phone cameras store pixels
+ * sideways and set this tag instead of rotating them. Returns the tag's value
+ * and the byte offset of that value, or null when the file has none.
+ */
+export function findJpegOrientation(bytes: Uint8Array): { value: number; offset: number; little: boolean } | null {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.byteLength < 4 || dv.getUint16(0) !== 0xffd8) return null;
+  let off = 2;
+  while (off + 4 <= dv.byteLength) {
+    const marker = dv.getUint16(off);
+    if ((marker & 0xff00) !== 0xff00 || marker === 0xffda) return null; // bad marker or start of image data
+    const len = dv.getUint16(off + 2);
+    if (marker === 0xffe1 && off + 10 <= dv.byteLength && dv.getUint32(off + 4) === 0x45786966) {
+      const tiff = off + 10; // after "Exif\0\0"
+      if (tiff + 8 > dv.byteLength) return null;
+      const little = dv.getUint16(tiff) === 0x4949;
+      const ifd = tiff + dv.getUint32(tiff + 4, little);
+      if (ifd + 2 > dv.byteLength) return null;
+      const count = dv.getUint16(ifd, little);
+      for (let i = 0; i < count; i++) {
+        const entry = ifd + 2 + i * 12;
+        if (entry + 12 > dv.byteLength) return null;
+        if (dv.getUint16(entry, little) === 0x0112) {
+          return { value: dv.getUint16(entry + 8, little), offset: entry + 8, little };
+        }
+      }
+      return null;
+    }
+    off += 2 + len;
+  }
+  return null;
+}
+
+/** EXIF orientation of a JPEG, 1 (upright) when absent or invalid. */
+export function jpegOrientation(bytes: Uint8Array): number {
+  const v = findJpegOrientation(bytes)?.value ?? 1;
+  return v >= 1 && v <= 8 ? v : 1;
+}
+
+/**
+ * A copy of the JPEG with its EXIF orientation set to 1, so browsers decode
+ * the pixels exactly as stored. Use it for JPEGs inside PDFs: PDF viewers
+ * ignore EXIF, and decoding must match what they show.
+ */
+export function withoutJpegOrientation(bytes: Uint8Array): Uint8Array {
+  const found = findJpegOrientation(bytes);
+  if (!found || found.value === 1) return bytes;
+  const copy = bytes.slice();
+  new DataView(copy.buffer).setUint16(found.offset, 1, found.little);
+  return copy;
 }
 
 export function canvasToBlob(canvas: HTMLCanvasElement, type = "image/png", quality?: number) {
@@ -164,6 +224,64 @@ export function winAnsiSafe(text: string) {
     .replace(/[“”]/g, '"')
     .replace(/[–—]/g, "-")
     .replace(/[^\x20-\x7E\xA0-\xFF\n€]/g, "?");
+}
+
+/**
+ * True when text has characters the built-in PDF fonts (WinAnsi) can't show,
+ * such as Arabic, Urdu, Hindi, Chinese or Cyrillic. Characters winAnsiSafe
+ * maps to an equivalent (smart quotes, dashes) don't count.
+ */
+export function needsUnicodeFont(text: string) {
+  return /[^\x20-\x7E\xA0-\xFF\n\r\t‘’“”–—€]/.test(text);
+}
+
+/** Script ranges the bundled Roboto font covers (Latin, Greek, Cyrillic, punctuation, symbols). */
+const ROBOTO_RANGES = /[^\s\u0000-\u052F\u1D00-\u1FFF\u2000-\u2BFF\uFB00-\uFB06\uFE00-\uFE0F]/u;
+
+/**
+ * For the Word, Excel and Text to PDF tools: a note when the text uses a
+ * script the PDF font can't show, so those characters would be missing.
+ */
+export function missingScriptNote(text: string): string | undefined {
+  if (!ROBOTO_RANGES.test(text)) return undefined;
+  return "Some characters in this file (for example Arabic, Urdu, Hindi, Chinese or emoji) can't be shown by this converter yet, so they are missing from the PDF. Latin, Greek and Cyrillic text is complete.";
+}
+
+/**
+ * Draws one line of text with the browser's own fonts, which cover every
+ * script and handle right-to-left and joined letters (Arabic, Urdu).
+ * Returns a transparent PNG plus its size in PDF points at `size`.
+ */
+/** Width in points of text drawn by renderTextImage (browser fonts). */
+export function measureTextImage(text: string, opts: { size: number; bold?: boolean }): number {
+  const ctx = document.createElement("canvas").getContext("2d")!;
+  ctx.font = `${opts.bold ? "bold " : ""}${opts.size * 4}px Helvetica, Arial, "Noto Sans", "Segoe UI", sans-serif`;
+  return ctx.measureText(text).width / 4;
+}
+
+export async function renderTextImage(
+  text: string,
+  opts: { size: number; bold?: boolean; color: string },
+): Promise<{ png: Uint8Array; width: number; height: number; baseline: number }> {
+  const k = 4; // pixels per point: sharp when printed or zoomed
+  const font = `${opts.bold ? "bold " : ""}${opts.size * k}px Helvetica, Arial, "Noto Sans", "Segoe UI", sans-serif`;
+  const measure = document.createElement("canvas").getContext("2d")!;
+  measure.font = font;
+  const m = measure.measureText(text);
+  const ascent = Math.max(m.actualBoundingBoxAscent || 0, opts.size * k * 0.95);
+  const descent = Math.max(m.actualBoundingBoxDescent || 0, opts.size * k * 0.25);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.ceil(m.width + opts.size * k * 0.1));
+  canvas.height = Math.max(1, Math.ceil(ascent + descent));
+  const ctx = canvas.getContext("2d")!;
+  ctx.font = font;
+  ctx.fillStyle = opts.color;
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(text, 0, ascent);
+  const png = await readBytes(await canvasToBlob(canvas, "image/png"));
+  const out = { png, width: canvas.width / k, height: canvas.height / k, baseline: descent / k };
+  canvas.width = canvas.height = 0;
+  return out;
 }
 
 export const PAGE_SIZES: Record<string, [number, number]> = {

@@ -9,24 +9,36 @@ import {
   type OutputFile,
   type ToolResult,
 } from "./core";
+import { carryStructure, cleanUpCopy } from "./carry";
 
 export async function mergePdfs(files: File[]): Promise<ToolResult> {
   if (files.length < 2) throw new UserError("Add at least two PDF files to merge.");
-  const { PDFDocument } = await pdfLib();
-  const out = await PDFDocument.create();
-  for (const file of files) {
+  const L = await pdfLib();
+  const out = await L.PDFDocument.create();
+  for (const [i, file] of files.entries()) {
     const src = await loadPdf(file);
-    const pages = await out.copyPages(src, src.getPageIndices());
+    const indexes = src.getPageIndices();
+    const pages = await out.copyPages(src, indexes);
     pages.forEach((p) => out.addPage(p));
+    // Title and author come from the first file; bookmarks and forms from all of them.
+    await carryStructure(src, out, indexes, pages, { info: i === 0, fieldSuffix: `_${i + 1}` });
   }
+  cleanUpCopy(L, out);
   return { files: [{ name: "merged.pdf", blob: pdfBlob(await out.save()) }] };
 }
 
-async function subset(src: Awaited<ReturnType<typeof loadPdf>>, indexes: number[]) {
-  const { PDFDocument } = await pdfLib();
-  const out = await PDFDocument.create();
+/** A new PDF with the given pages, keeping metadata, bookmarks and form fields that apply to them. */
+async function subset(src: Awaited<ReturnType<typeof loadPdf>>, indexes: number[], rotate?: number[]) {
+  const L = await pdfLib();
+  const out = await L.PDFDocument.create();
   const pages = await out.copyPages(src, indexes);
-  pages.forEach((p) => out.addPage(p));
+  pages.forEach((p, i) => {
+    const r = rotate?.[i];
+    if (r) p.setRotation(L.degrees((p.getRotation().angle + r + 360) % 360));
+    out.addPage(p);
+  });
+  await carryStructure(src, out, indexes, pages, { info: true });
+  cleanUpCopy(L, out);
   return pdfBlob(await out.save());
 }
 
@@ -95,17 +107,11 @@ export async function rotatePdf(file: File, opts: { angle: string; pages: string
 /** Used by the visual organizer: list of {index, rotate} in final order. */
 export async function organizePdf(file: File, order: { index: number; rotate: number }[]): Promise<ToolResult> {
   if (!order.length) throw new UserError("Keep at least one page.");
-  const { PDFDocument, degrees } = await pdfLib();
   const src = await loadPdf(file);
-  const out = await PDFDocument.create();
-  const pages = await out.copyPages(
+  const blob = await subset(
     src,
     order.map((o) => o.index),
+    order.map((o) => o.rotate),
   );
-  pages.forEach((p, i) => {
-    const r = order[i].rotate;
-    if (r) p.setRotation(degrees((p.getRotation().angle + r + 360) % 360));
-    out.addPage(p);
-  });
-  return { files: [{ name: `${baseName(file)}-organized.pdf`, blob: pdfBlob(await out.save()) }] };
+  return { files: [{ name: `${baseName(file)}-organized.pdf`, blob }] };
 }

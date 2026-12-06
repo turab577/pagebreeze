@@ -2,11 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LongPage } from "@/components/LongPage";
 import { SITE } from "@/lib/tools";
+import { socialMeta } from "@/lib/seo";
+
+const title = "Security: How Your Files Stay Private";
+const description = `How ${SITE.name} processes PDFs in your browser without uploading them, what does and doesn't touch the network, and how to verify it yourself.`;
 
 export const metadata: Metadata = {
-  title: "Security: How Your Files Stay Private",
-  description: `How ${SITE.name} processes PDFs in your browser without uploading them, what does and doesn't touch the network, and how to verify it yourself.`,
+  title,
+  description,
   alternates: { canonical: "/security" },
+  ...socialMeta(`${title} | ${SITE.name}`, description, "/security"),
 };
 
 const TOC = [
@@ -40,7 +45,7 @@ export default function Page() {
         <li>Open-source libraries running in the tab do the work: <strong>pdf-lib</strong> to edit PDF structure, <strong>Mozilla PDF.js</strong> to render pages, <strong>Mammoth</strong> and <strong>docx</strong> for Word files, <strong>SheetJS</strong> for spreadsheets, <strong>PptxGenJS</strong> for slides and <strong>Tesseract.js</strong> for OCR.</li>
         <li>The result is created in memory and handed to your browser as a download.</li>
       </ol>
-      <p>When you close or reload the tab, the browser discards everything held in it. Nothing is kept in cookies, local storage or anywhere else.</p>
+      <p>When you close or reload the tab, the browser discards everything held in it. Your files and their results are never written to cookies, local storage or any other browser storage. The one exception is not your data: the OCR tool saves its downloaded language file in your browser&apos;s storage so it doesn&apos;t have to download it again next time. You can remove it by clearing this site&apos;s data in your browser settings.</p>
 
       <h2 id="network">What does use the network</h2>
       <p>To be precise about it, these are the only things your browser fetches:</p>

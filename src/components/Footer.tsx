@@ -27,7 +27,11 @@ export function Footer() {
           ))}
         </div>
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-6 text-sm text-slate-400 sm:flex-row">
-          <p>© {new Date().getFullYear()} {SITE.name}. Documents are processed on your device and never uploaded.</p>
+          <p>
+            © {new Date().getFullYear()} {SITE.name} by{" "}
+            <Link href="/about" className="text-slate-300 hover:text-white">{SITE.author}</Link>. Documents are processed on
+            your device and never uploaded.
+          </p>
           <nav className="flex gap-6" aria-label="Legal">
             <Link href="/about" className="hover:text-white">About</Link>
             <Link href="/security" className="hover:text-white">Security</Link>

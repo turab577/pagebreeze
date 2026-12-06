@@ -6,6 +6,7 @@ import { ToolClient } from "@/components/tool/ToolClient";
 import { ToolIcon } from "@/components/ToolIcon";
 import { Faq } from "@/components/Faq";
 import { JsonLd } from "@/components/JsonLd";
+import { socialMeta } from "@/lib/seo";
 import { CATEGORIES, getTool, relatedTools, SITE, TOOLS, toolFaqs } from "@/lib/tools";
 
 export const dynamicParams = false;
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: PageProps<"/[tool]">): Promis
     description: tool.description,
     keywords: [...tool.keywords, `${tool.name.toLowerCase()} free`, `${tool.name.toLowerCase()} without login`, `${tool.name.toLowerCase()} no signup`],
     alternates: { canonical: `/${tool.slug}` },
-    openGraph: { title: `${title} | ${SITE.name}`, description: tool.description, url: `/${tool.slug}`, type: "website" },
+    ...socialMeta(`${title} | ${SITE.name}`, tool.description, `/${tool.slug}`),
   };
 }
 
