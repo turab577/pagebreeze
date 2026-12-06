@@ -1,0 +1,17 @@
+// Cloudflare Workers config: serve the Next.js static export (`out/`) as
+// static assets only. There is no Worker script (`main`), so every request is
+// a free static-asset request and no server code runs.
+//
+// Without this file, `wrangler deploy` tries to set the project up with
+// OpenNext, which does not work with `output: "export"`.
+{
+  "name": "pagebreeze",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./out",
+    // /merge-pdf serves out/merge-pdf.html; /merge-pdf/ and /merge-pdf.html redirect to /merge-pdf
+    "html_handling": "auto-trailing-slash",
+    // Unknown paths get out/404.html with a real 404 status
+    "not_found_handling": "404-page"
+  }
+}
