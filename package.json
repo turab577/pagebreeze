@@ -1,21 +1,37 @@
 {
-  "name": "pdfree",
+  "name": "pagebreeze",
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "copy-worker": "node scripts/copy-pdf-worker.mjs",
+    "postinstall": "node scripts/copy-pdf-worker.mjs",
+    "predev": "node scripts/copy-pdf-worker.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/copy-pdf-worker.mjs",
     "build": "next build",
-    "start": "next start",
+    "start": "npx serve out",
     "lint": "eslint"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
+    "docx": "^9.16.2",
+    "html-to-pdfmake": "^2.6.0",
+    "jszip": "^3.10.2",
+    "lucide-react": "^1.88.0",
+    "mammoth": "^1.13.1",
     "next": "16.5.0",
+    "pdfjs-dist": "^6.5.438",
+    "pdfmake": "^0.3.16",
+    "pptxgenjs": "^4.0.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "tesseract.js": "^7.0.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/pdfmake": "^0.3.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",

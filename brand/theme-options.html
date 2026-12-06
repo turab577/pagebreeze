@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PageBreeze theme options</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 Inter, -apple-system, "Segoe UI", system-ui, sans-serif; background: #e9ebef; color: #111; }
+  h1.page { font-size: 22px; margin: 28px 32px 4px; }
+  p.lead { margin: 0 32px 24px; color: #555; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 24px; padding: 0 32px 48px; }
+  .opt { border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.08), 0 12px 32px -12px rgba(0,0,0,.18); background: var(--bg); color: var(--ink); }
+  .label { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 20px; background: #fff; border-bottom: 1px solid #e5e7eb; color: #111; }
+  .label b { font-size: 16px; }
+  .label span { font-size: 13px; color: #666; }
+  .sw { display: flex; gap: 6px; padding: 10px 20px; background: #fff; border-bottom: 1px solid #e5e7eb; flex-wrap: wrap; }
+  .sw i { display: inline-flex; align-items: center; gap: 6px; font-style: normal; font-size: 12px; color: #444; }
+  .sw i::before { content: ""; width: 16px; height: 16px; border-radius: 4px; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
+
+  .hdr { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; background: var(--hdr); border-bottom: 1px solid var(--line); }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: -.02em; font-size: 17px; color: var(--hdrInk, var(--ink)); }
+  .logo svg { width: 26px; height: 26px; }
+  .nav { display: flex; gap: 16px; font-size: 13px; color: var(--hdrMuted, var(--muted)); }
+  .hero { padding: 28px 20px 22px; background: var(--hero); }
+  .hero h2 { margin: 0; font-size: 30px; line-height: 1.12; letter-spacing: -.025em; font-weight: 700; color: var(--heroInk, var(--ink)); max-width: 460px; }
+  .hero p { margin: 10px 0 18px; color: var(--heroMuted, var(--muted)); max-width: 440px; }
+  .btns { display: flex; gap: 10px; }
+  .btn { padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 14px; border: 1px solid transparent; }
+  .btn.p { background: var(--primary); color: var(--onPrimary, #fff); }
+  .btn.s { background: var(--secBg, #fff); color: var(--secInk, var(--ink)); border-color: var(--secLine, var(--line)); }
+  .tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 18px 20px; background: var(--section); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .ic { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: var(--icBg); color: var(--icFg); }
+  .ic svg { width: 18px; height: 18px; }
+  .card b { display: block; margin-top: 10px; font-size: 14px; }
+  .card small { color: var(--muted); font-size: 12px; }
+  .note { margin: 0 20px 18px; padding: 10px 12px; border-radius: 8px; font-size: 13px; background: var(--okBg); color: var(--okFg); border: 1px solid var(--okLine); }
+  .foot { padding: 12px 20px; background: var(--foot); color: var(--footInk); font-size: 12px; }
+</style>
+</head>
+<body>
+<h1 class="page">Pick a theme for PageBreeze</h1>
+<p class="lead">Each option uses one sans-serif typeface (no serif headings) and one confident brand colour, as modern tool sites do. Reply with a letter, or mix (e.g. "F, but with the dark hero from J").</p>
+<div class="grid" id="grid"></div>
+
+<script>
+const OPTIONS = [
+  { id: "A", name: "Clean blue", note: "Clear, friendly, widely trusted (like Dropbox, Smallpdf)",
+    v: { bg:"#fff", ink:"#0b1220", muted:"#5b6473", hdr:"#fff", line:"#e4e7ec", hero:"#fff", section:"#f5f7fa", card:"#fff",
+         primary:"#2457e6", icBg:"#eaf0ff", icFg:"#1f4fd1", okBg:"#ecfdf3", okFg:"#05603a", okLine:"#abefc6",
+         foot:"#0b1220", footInk:"#9aa4b2", mark:"#2457e6", fold:"#93b4ff" },
+    sw: [["Primary","#2457e6"],["Text","#0b1220"],["Section","#f5f7fa"],["Success","#12b76a"]] },
+  { id: "B", name: "Indigo & graphite", note: "Polished modern software (like Stripe, Linear)",
+    v: { bg:"#fff", ink:"#101828", muted:"#667085", hdr:"#fff", line:"#eaecf0", hero:"#fff", section:"#f9fafb", card:"#fff",
+         primary:"#4f46e5", icBg:"#eef2ff", icFg:"#4338ca", okBg:"#ecfdf3", okFg:"#05603a", okLine:"#abefc6",
+         foot:"#101828", footInk:"#98a2b3", mark:"#4f46e5", fold:"#a5b4fc" },
+    sw: [["Primary","#4f46e5"],["Text","#101828"],["Section","#f9fafb"],["Success","#12b76a"]] },
+  { id: "C", name: "Black & white, green accent", note: "Minimal, premium, very serious (like Vercel, Notion)",
+    v: { bg:"#fff", ink:"#0a0a0a", muted:"#666", hdr:"#fff", line:"#e8e8e8", hero:"#fafafa", section:"#fff", card:"#fff",
+         primary:"#0a0a0a", icBg:"#f2f2f2", icFg:"#0a0a0a", okBg:"#ecfdf5", okFg:"#047857", okLine:"#a7f3d0",
+         foot:"#0a0a0a", footInk:"#8f8f8f", mark:"#0a0a0a", fold:"#10b981" },
+    sw: [["Primary","#0a0a0a"],["Accent","#10b981"],["Section","#fafafa"],["Muted","#666666"]] },
+  { id: "D", name: "PDF red & charcoal", note: "Instantly reads as a PDF tool (like Adobe Acrobat, iLovePDF)",
+    v: { bg:"#fff", ink:"#1d2026", muted:"#5f6672", hdr:"#fff", line:"#e6e7ea", hero:"#fff", section:"#f6f7f8", card:"#fff",
+         primary:"#d92d20", icBg:"#fef3f2", icFg:"#b42318", okBg:"#ecfdf3", okFg:"#05603a", okLine:"#abefc6",
+         foot:"#1d2026", footInk:"#9aa0aa", mark:"#d92d20", fold:"#fda29b" },
+    sw: [["Primary","#d92d20"],["Text","#1d2026"],["Section","#f6f7f8"],["Success","#12b76a"]] },
+  { id: "E", name: "Deep teal", note: "Calm and clinical, privacy-minded (like health and finance apps)",
+    v: { bg:"#fff", ink:"#0f1d1c", muted:"#5a6b69", hdr:"#fff", line:"#e3e8e7", hero:"#fff", section:"#f4f8f7", card:"#fff",
+         primary:"#0f766e", icBg:"#e6f4f2", icFg:"#0f766e", okBg:"#ecfdf3", okFg:"#05603a", okLine:"#abefc6",
+         foot:"#0c2321", footInk:"#94aba8", mark:"#0f766e", fold:"#5eead4" },
+    sw: [["Primary","#0f766e"],["Text","#0f1d1c"],["Section","#f4f8f7"],["Footer","#0c2321"]] },
+  { id: "F", name: "Ocean blue", note: "Fresh and dependable, a softer blue than A (like Microsoft 365)",
+    v: { bg:"#fff", ink:"#0c1a2b", muted:"#56657a", hdr:"#fff", line:"#e2e8f0", hero:"#f0f7fc", section:"#fff", card:"#fff",
+         primary:"#0369a1", icBg:"#e0f2fe", icFg:"#0369a1", okBg:"#ecfdf3", okFg:"#05603a", okLine:"#abefc6",
+         foot:"#0c1a2b", footInk:"#94a3b8", mark:"#0369a1", fold:"#7dd3fc" },
+    sw: [["Primary","#0369a1"],["Hero tint","#f0f7fc"],["Text","#0c1a2b"],["Icons","#e0f2fe"]] },
+  { id: "G", name: "Emerald security", note: "Safe and private, green as the 'all good' colour (like password managers)",
+    v: { bg:"#fff", ink:"#0b1a14", muted:"#56685f", hdr:"#fff", line:"#e2e8e5", hero:"#fff", section:"#f5f8f6", card:"#fff",
+         primary:"#047857", icBg:"#e7f6ef", icFg:"#047857", okBg:"#ecfdf3", okFg:"#05603a", okLine:"#abefc6",
+         foot:"#0b1a14", footInk:"#8fa69a", mark:"#047857", fold:"#6ee7b7" },
+    sw: [["Primary","#047857"],["Text","#0b1a14"],["Section","#f5f8f6"],["Icons","#e7f6ef"]] },
+  { id: "H", name: "Slate & orange", note: "Confident and energetic without being loud (like Cloudflare)",
+    v: { bg:"#fff", ink:"#111827", muted:"#5b6472", hdr:"#fff", line:"#e5e7eb", hero:"#fff", section:"#f8fafc", card:"#fff",
+         primary:"#ea580c", icBg:"#f1f5f9", icFg:"#334155", okBg:"#ecfdf3", okFg:"#05603a", okLine:"#abefc6",
+         foot:"#1e293b", footInk:"#94a3b8", mark:"#1e293b", fold:"#fb923c" },
+    sw: [["Primary","#ea580c"],["Structure","#1e293b"],["Icons","#334155"],["Section","#f8fafc"]] },
+  { id: "I", name: "Royal violet", note: "Distinctive and creative, still businesslike (like Canva, Twitch)",
+    v: { bg:"#fff", ink:"#15112a", muted:"#625d78", hdr:"#fff", line:"#e8e6f0", hero:"#faf8ff", section:"#fff", card:"#fff",
+         primary:"#6d28d9", icBg:"#f3eefe", icFg:"#6d28d9", okBg:"#ecfdf3", okFg:"#05603a", okLine:"#abefc6",
+         foot:"#15112a", footInk:"#9b95b3", mark:"#6d28d9", fold:"#c4b5fd" },
+    sw: [["Primary","#6d28d9"],["Hero tint","#faf8ff"],["Text","#15112a"],["Icons","#f3eefe"]] },
+  { id: "J", name: "Dark hero, electric blue", note: "Premium product feel, bold first impression (like GitHub, Raycast)",
+    v: { bg:"#fff", ink:"#0b1120", muted:"#5b6473", hdr:"#0b1120", hdrInk:"#fff", hdrMuted:"#a3adbd", line:"#e4e7ec",
+         hero:"#0b1120", heroInk:"#fff", heroMuted:"#a3adbd", secBg:"transparent", secInk:"#fff", secLine:"#334155",
+         section:"#f5f7fa", card:"#fff", primary:"#3b82f6", icBg:"#eaf1ff", icFg:"#2563eb",
+         okBg:"#ecfdf3", okFg:"#05603a", okLine:"#abefc6", foot:"#0b1120", footInk:"#a3adbd", mark:"#3b82f6", fold:"#bfdbfe" },
+    sw: [["Primary","#3b82f6"],["Hero","#0b1120"],["Section","#f5f7fa"],["Text","#0b1120"]] },
+  { id: "K", name: "Wine & stone", note: "Formal and established, warm neutrals (like legal and publishing)",
+    v: { bg:"#fff", ink:"#1c1917", muted:"#6b625c", hdr:"#fff", line:"#e7e5e4", hero:"#fafaf9", section:"#fff", card:"#fff",
+         primary:"#9f1239", icBg:"#fdf2f4", icFg:"#9f1239", okBg:"#f0fdf4", okFg:"#166534", okLine:"#bbf7d0",
+         foot:"#1c1917", footInk:"#a8a29e", mark:"#9f1239", fold:"#fda4af" },
+    sw: [["Primary","#9f1239"],["Stone","#fafaf9"],["Text","#1c1917"],["Muted","#6b625c"]] },
+  { id: "L", name: "Navy header, sky buttons", note: "Corporate and trustworthy, two-tone (like banks and LinkedIn)",
+    v: { bg:"#fff", ink:"#0f1b2d", muted:"#596579", hdr:"#0f2a4a", hdrInk:"#fff", hdrMuted:"#a9bbd3", line:"#e2e8f0",
+         hero:"#f3f7fb", section:"#fff", card:"#fff", primary:"#0a66c2", icBg:"#e8f1fb", icFg:"#0a66c2",
+         okBg:"#ecfdf3", okFg:"#05603a", okLine:"#abefc6", foot:"#0f2a4a", footInk:"#a9bbd3", mark:"#0a66c2", fold:"#9cc8f2" },
+    sw: [["Primary","#0a66c2"],["Header","#0f2a4a"],["Hero tint","#f3f7fb"],["Text","#0f1b2d"]] },
+];
+
+const BODY = "M76 28H142V74A16 16 0 0 0 158 90H204V136A52 52 0 0 1 152 188H112V212A16 16 0 0 1 96 228H76A16 16 0 0 1 60 212V44A16 16 0 0 1 76 28ZM112 106V152H144A18 18 0 0 0 162 134V124A18 18 0 0 0 144 106Z";
+const FLAP = "M150 28L204 82H166A16 16 0 0 1 150 66Z";
+const ICONS = {
+  merge: '<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
+  word: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+  zip: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
+};
+const TOOLS = [["merge","Merge PDF","Combine files"],["word","PDF to Word","Editable DOCX"],["zip","Compress PDF","Smaller files"]];
+
+document.getElementById("grid").innerHTML = OPTIONS.map(o => {
+  const style = Object.entries(o.v).map(([k, val]) => `--${k}:${val}`).join(";");
+  return `<section class="opt" style="${style}">
+    <div class="label"><b>${o.id} · ${o.name}</b><span>${o.note}</span></div>
+    <div class="sw">${o.sw.map(([n,c]) => `<i style="--c:${c}">${n} ${c}</i>`).join("")}</div>
+    <div class="hdr">
+      <div class="logo"><svg viewBox="0 0 256 256"><g transform="translate(-4 0)"><path fill="${o.v.mark}" fill-rule="evenodd" d="${BODY}"/><path fill="${o.v.fold}" d="${FLAP}"/></g></svg>PageBreeze</div>
+      <div class="nav"><span>Merge</span><span>Compress</span><span>PDF to Word</span><span>All tools</span></div>
+    </div>
+    <div class="hero">
+      <h2>PDF tools that run on your computer, not on our servers.</h2>
+      <p>36 free tools to convert, merge, compress and sign PDFs. No account, and your files are never uploaded.</p>
+      <div class="btns"><span class="btn p">Choose a tool</span><span class="btn s">How it stays private</span></div>
+    </div>
+    <div class="tools">${TOOLS.map(([i,t,d]) => `<div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[i]}</svg></div><b>${t}</b><small>${d}</small></div>`).join("")}</div>
+    <div class="note">✓ Your file is ready. Reduced from 4.2 MB to 1.1 MB (74% smaller).</div>
+    <div class="foot">© PageBreeze · Documents are processed on your device and never uploaded.</div>
+  </section>`;
+}).join("");
+</script>
+</body>
+</html>

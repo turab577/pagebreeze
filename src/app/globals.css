@@ -1,26 +1,145 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Brand: ocean blue. #0369A1 (600) is the primary colour for buttons, links and the logo. */
+  --color-brand-50: #f0f9ff;
+  --color-brand-100: #e0f2fe;
+  --color-brand-200: #bae6fd;
+  --color-brand-300: #7dd3fc;
+  --color-brand-400: #38bdf8;
+  --color-brand-500: #0ea5e9;
+  --color-brand-600: #0369a1;
+  --color-brand-700: #075985;
+  --color-brand-800: #0c4a6e;
+  --color-brand-900: #0b3a57;
+  --color-brand-950: #082f49;
+
+  /* Accent: green, used only for success and "your file is safe" signals. */
+  --color-accent-50: #ecfdf3;
+  --color-accent-100: #d1fadf;
+  --color-accent-200: #abefc6;
+  --color-accent-300: #75e0a7;
+  --color-accent-400: #32d583;
+  --color-accent-500: #12b76a;
+  --color-accent-600: #079455;
+  --color-accent-700: #067647;
+  --color-accent-800: #085d3a;
+  --color-accent-900: #074d31;
+
+  --color-ink: #0c1a2b;
+  --color-paper: #f0f7fc;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #fff;
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Tailwind v4 no longer sets a pointer cursor on buttons; restore it for every interactive control. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [type="button"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  [type="reset"]:not(:disabled),
+  a[href],
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="color"]:not(:disabled),
+  input[type="range"]:not(:disabled),
+  input[type="file"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+  [draggable="true"] {
+    cursor: grab;
+  }
+  [draggable="true"]:active {
+    cursor: grabbing;
+  }
+}
+
+::selection {
+  background: var(--color-brand-100);
+  color: var(--color-brand-900);
+}
+
+/* Headings: the same sans as the text, set heavier and tighter */
+.font-display {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+/* Quiet section background */
+.bg-subtle {
+  background: var(--color-paper);
+}
+
+@layer components {
+  .focus-ring {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-700 shadow-sm transition-colors hover:border-slate-400 hover:bg-slate-50 hover:text-ink disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500;
+  }
+
+  .input {
+    @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-ink outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20;
+  }
+
+  .eyebrow {
+    @apply text-xs font-semibold tracking-[0.14em] text-brand-700 uppercase;
+  }
+}
+
+/* Long-form pages (About, Privacy, Terms, Security) */
+.prose-simple h2 {
+  @apply mt-12 mb-3 scroll-mt-24 text-2xl font-bold tracking-tight text-ink;
+}
+.prose-simple h3 {
+  @apply mt-6 mb-2 font-semibold text-ink;
+}
+.prose-simple p {
+  @apply mb-4 leading-7 text-slate-700;
+}
+.prose-simple ul,
+.prose-simple ol {
+  @apply mb-5 space-y-1.5 pl-6 leading-7 text-slate-700;
+}
+.prose-simple ul {
+  @apply list-disc;
+}
+.prose-simple ol {
+  @apply list-decimal;
+}
+.prose-simple a {
+  @apply font-medium text-brand-700 underline decoration-brand-300 underline-offset-2 hover:decoration-brand-700;
+}
+.prose-simple strong {
+  @apply font-semibold text-ink;
+}
+.prose-simple code {
+  @apply rounded bg-slate-100 px-1.5 py-0.5 text-[0.9em] text-slate-800;
 }
